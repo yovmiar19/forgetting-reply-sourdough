@@ -5,7 +5,8 @@ Writes one standalone English sentence to the entry output file.
 The destination is $ENTRY_OUT when that environment variable is set,
 otherwise /output/entry.txt. Parent directories are created as needed.
 
-Run with --check to validate the line without writing anything.
+Run with --check to validate the line without writing anything, or
+--self-test to verify the validator rejects mutated variants of it.
 Standard library only.
 """
 
@@ -85,7 +86,42 @@ def validate(line):
     return problems
 
 
+def self_test():
+    """Check validate() accepts LINE and rejects mutated variants.
+
+    Each mutation breaks exactly one rule the entry depends on, so a
+    validator regression (a check accidentally dropped or weakened)
+    shows up here instead of at judging time. Returns 0 on success.
+    """
+    mutations = [
+        ("double space", LINE.replace("beside the sink", "beside  the sink", 1)),
+        ("missing anchor", LINE.replace("nodding", "waiting", 1)),
+        ("two sentences", LINE[:-1] + ". Sorry again."),
+        ("tab character", LINE.replace("beside", "beside\t", 1)),
+        ("wrapped in quotes", f'"{LINE}"'),
+        ("trailing space", LINE + " "),
+    ]
+
+    failures = []
+    if validate(LINE):
+        failures.append("LINE itself should validate cleanly")
+    for name, mutated in mutations:
+        if not validate(mutated):
+            failures.append(f"{name} mutation should have been rejected")
+
+    if failures:
+        for failure in failures:
+            print(f"error: self-test: {failure}", file=sys.stderr)
+        return 1
+
+    print(f"OK self-test {len(mutations) + 1} cases")
+    return 0
+
+
 def main(argv):
+    if "--self-test" in argv[1:]:
+        return self_test()
+
     problems = validate(LINE)
     if problems:
         for problem in problems:
